@@ -4,7 +4,7 @@
 ![PyTorch](https://img.shields.io/badge/PyTorch-2.0%2B-ee4c2c)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
-> **"Silent failure — high confidence, wrong prediction — is worse than saying 'I don't know.'"**
+> **"Silent failure, high confidence, wrong prediction, is worse than saying 'I don't know.'"**
 > This project teaches a 3D object detector to be honest about its own uncertainty.
 
 ---
@@ -120,10 +120,10 @@ Results are saved to `results/metrics/ood_report.json` and `results/plots/`.
 OOD scores are mapped to four action tiers:
 
 ```
-score < 0.40  →  NORMAL       — full detection confidence
-score ≥ 0.40  →  SOFT REJECT  — lower priority in tracking
-score ≥ 0.65  →  HARD REJECT  — skip detection
-score ≥ 0.85  →  ALERT        — notify human supervisor, reduce speed
+score < 0.40  →  NORMAL       - full detection confidence
+score ≥ 0.40  →  SOFT REJECT  - lower priority in tracking
+score ≥ 0.65  →  HARD REJECT  - skip detection
+score ≥ 0.85  →  ALERT        - notify human supervisor, reduce speed
 ```
 
 ---
@@ -134,7 +134,7 @@ score ≥ 0.85  →  ALERT        — notify human supervisor, reduce speed
 > Tested 4 methods (entropy-based, Mahalanobis distance, learned uncertainty network, ensemble)
 > across 5 OOD scenarios (lighting extremes, extreme occlusion, rare objects, domain shift, adversarial).
 > Achieved 85 %+ AUROC on synthetic OOD while maintaining baseline mAP.
-> Designed a 4-tier fallback protocol for safe graceful degradation — critical for real-world deployment.
+> Designed a 4-tier fallback protocol for safe graceful degradation, critical for real-world deployment.
 
 ---
 
