@@ -17,6 +17,10 @@ results/**
 # Env / secrets
 .env
 
+# Local session handoff notes — not published
+HANDOFF.md
+CLAUDE.md
+
 # OS
 .DS_Store
 Thumbs.db
