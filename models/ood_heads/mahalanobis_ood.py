@@ -48,6 +48,16 @@ class MahalanobisOOD(nn.Module):
 
         # Registered as buffers so they move with .to(device)
         self.register_buffer("class_means", torch.zeros(num_classes, feature_dim))
+        # Tracks which classes actually got >=1 fit() sample. A class with no
+        # samples keeps a zero-vector mean, which is NOT a real class centroid
+        # -- without this mask, forward()'s min-over-classes could spuriously
+        # pick an unfitted class as "nearest" (e.g. if a real feature vector
+        # happens to land near the origin), silently corrupting the OOD score.
+        # Caught via real extracted features where 6/10 classes had 0 samples
+        # (see scripts/extract_features.py) -- didn't fire on that data by
+        # luck (unfitted classes sat at distance ~401 vs ~10-16 for fitted
+        # ones), but that's dataset-dependent, not guaranteed.
+        self.register_buffer("class_fitted", torch.zeros(num_classes, dtype=torch.bool))
         self.register_buffer(
             "precision", torch.eye(feature_dim)   # inv covariance
         )
@@ -77,14 +87,17 @@ class MahalanobisOOD(nn.Module):
         means = torch.zeros(self.num_classes, D, device=device)
         counts = torch.zeros(self.num_classes, device=device)
 
+        fitted = torch.zeros(self.num_classes, dtype=torch.bool, device=device)
         for c in range(self.num_classes):
             mask = labels == c
             if mask.sum() == 0:
                 continue
             means[c] = features[mask].mean(dim=0)
             counts[c] = mask.sum().float()
+            fitted[c] = True
 
         self.class_means = means
+        self.class_fitted = fitted
 
         # ── Shared (tied) covariance ───────────────────────────────────
         cov = torch.zeros(D, D, device=device)
@@ -141,11 +154,17 @@ class MahalanobisOOD(nn.Module):
         if not self._is_fitted:
             raise RuntimeError("Call fit() before forward().")
 
-        # Distance to every class, take minimum
+        if not self.class_fitted.any():
+            raise RuntimeError("fit() ran but no class had any samples -- nothing to score against.")
+
+        # Distance to every class, take minimum -- but only over classes that
+        # actually got fitted. An unfitted class's "mean" is just zeros, not
+        # a real centroid, so it must never be eligible as the nearest class.
         dists = torch.stack(
             [self.mahalanobis_distance(features, c) for c in range(self.num_classes)],
             dim=1,
         )  # (N, num_classes)
+        dists = dists.masked_fill(~self.class_fitted.unsqueeze(0), float("inf"))
 
         ood_scores = dists.min(dim=1).values    # (N,)
         ood_flags = ood_scores > self.threshold

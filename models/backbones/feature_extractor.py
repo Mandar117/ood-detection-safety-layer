@@ -25,7 +25,10 @@ class FeatureExtractor(nn.Module):
         feature_dim  : Expected channel dimension of that layer's output.
                        Will be validated at first forward pass.
         pool         : Spatial pooling strategy before flattening
-                       ('avg' | 'max' | 'flatten').
+                       ('avg' | 'max' | 'flatten' | 'none'). 'none' returns
+                       the raw (B, C, H, W) map unpooled -- needed when a
+                       detection_adapter will flatten per-anchor-cell
+                       detections itself instead of per-frame.
     """
 
     def __init__(
@@ -76,8 +79,13 @@ class FeatureExtractor(nn.Module):
         """
         Reduce spatial dims to a 1-D vector per sample.
         feat: (B, C, H, W)  or  (B, C, N)
-        returns: (B, C)
+        returns: (B, C) -- except pool="none", which returns feat unchanged
+                 (B, C, H, W). Needed by models/backbones/detection_adapter.py,
+                 which needs the per-cell spatial map (one vector per anchor
+                 location), not a single globally-pooled vector per sample.
         """
+        if self.pool == "none":
+            return feat
         if feat.dim() == 2:          # already flat
             return feat
         if feat.dim() == 3:          # (B, C, N)
@@ -110,13 +118,22 @@ class FeatureExtractor(nn.Module):
                 "Ensure the layer is actually used in the forward pass."
             )
 
-        features = self._pool_features(self._features)   # (B, C)
+        features = self._pool_features(self._features)   # (B, C), or (B, C, H, W) if pool="none"
 
-        # Sanity-check dims on first call
-        if features.shape[-1] != self.feature_dim:
+        # Sanity-check dims on first call. pool="none" keeps the channel dim at
+        # index 1 (B, C, H, W); every other pooling mode except "flatten"
+        # collapses to (B, C), channel dim at -1. "flatten" changes the meaning
+        # of the dim entirely (B, C*H*W), so there's nothing meaningful to check.
+        if self.pool == "none":
+            check_dim = features.shape[1]
+        elif self.pool == "flatten":
+            check_dim = None
+        else:
+            check_dim = features.shape[-1]
+        if check_dim is not None and check_dim != self.feature_dim:
             raise ValueError(
                 f"Expected feature_dim={self.feature_dim}, "
-                f"got {features.shape[-1]}. Update config."
+                f"got {check_dim}. Update config."
             )
 
         return detections, features

@@ -5,7 +5,15 @@
 project:
   name: "ood_detection_3d"
   seed: 42
-  device: "cuda"          # or "cpu" for CPU fallback
+  # Forced to "cpu" while this GPU is shared with the sibling
+  # nuscenes-3d-detection project's own training (see HANDOFF.md's
+  # resource-constraints section: only one 6GB GPU, must not run both
+  # at once). train.py picks this up automatically whenever
+  # torch.cuda.is_available() -- it does NOT fall back to cpu on its
+  # own just because something else is using the GPU. Switch back to
+  # "cuda" once the sibling pipeline is done and this project is ready
+  # for real GPU training.
+  device: "cpu"
 
 # ── Detector (backbone producing features) ──────────────────
 # feature_layer / feature_dim verified 2026-12-18 against the real
@@ -31,6 +39,12 @@ detector:
   feature_layer: "backbone"  # real model: BackboneFPN instance (was "neck", doesn't exist)
   feature_dim: 384           # real model: backbone_out_channels (was unset/256 elsewhere)
   num_classes: 10
+  # Used by models/backbones/detection_adapter.py to flatten the real
+  # AnchorHead's dense (B,H,W,A,C) grid to per-detection rows: keep only
+  # (cell, anchor) candidates whose max-class sigmoid confidence exceeds
+  # this, and cap at max_candidates_per_sample per frame as a safety valve.
+  candidate_score_threshold: 0.3
+  max_candidates_per_sample: 500
 
 # ── OOD Detection Methods ───────────────────────────────────
 ood:
