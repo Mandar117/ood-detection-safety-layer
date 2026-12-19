@@ -8,10 +8,28 @@ project:
   device: "cuda"          # or "cpu" for CPU fallback
 
 # ── Detector (backbone producing features) ──────────────────
+# feature_layer / feature_dim verified 2026-12-18 against the real
+# src/models/lidar/pointpillars.py in nuscenes-3d-detection: that
+# model has no module literally named "neck" — its BEV feature map
+# comes out of `backbone` (a BackboneFPN instance), channel dim
+# = backbone_out_channels (384 by default), not 256. StubDetector
+# below still uses "neck"/256 for its own self-contained test, so
+# don't change those; this just points at the real model correctly.
+#
+# NOT YET RESOLVED: PointPillars.head (AnchorHead) returns a dense
+# per-anchor-cell grid {'cls_logits': (B,H,W,A,C), 'box_preds': (B,H,W,A,8)},
+# not StubDetector's flat per-detection {'logits': (N,C), 'scores', 'labels'}.
+# The OOD heads (entropy/mahalanobis/uncertainty_net) all expect flat
+# (N, C) logits and (N, D) features. Wiring the real checkpoint needs an
+# adapter that flattens the anchor grid to per-detection rows (e.g. after
+# NMS, or by flattening all cells) before it reaches FeatureExtractor's
+# consumers — not written yet, left for when real data/checkpoint work
+# starts.
 detector:
   name: "pointpillars"    # plug in your nuScenes detector
   checkpoint: ""          # path to pretrained weights
-  feature_layer: "neck"   # layer to extract features from
+  feature_layer: "backbone"  # real model: BackboneFPN instance (was "neck", doesn't exist)
+  feature_dim: 384           # real model: backbone_out_channels (was unset/256 elsewhere)
   num_classes: 10
 
 # ── OOD Detection Methods ───────────────────────────────────
@@ -27,7 +45,8 @@ ood:
 
   mahalanobis:
     num_classes: 10
-    feature_dim: 256     # must match detector feature dim
+    feature_dim: 384     # must match detector.feature_dim (train.py reads this field,
+                          # not detector.feature_dim, for both Mahalanobis and UncertaintyNet)
 
   uncertainty_net:
     enabled: true
