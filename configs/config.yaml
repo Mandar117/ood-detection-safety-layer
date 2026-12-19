@@ -1,0 +1,100 @@
+# ============================================================
+# OOD Detection for 3D Object Detection — Main Config
+# ============================================================
+
+project:
+  name: "ood_detection_3d"
+  seed: 42
+  device: "cuda"          # or "cpu" for CPU fallback
+
+# ── Detector (backbone producing features) ──────────────────
+detector:
+  name: "pointpillars"    # plug in your nuScenes detector
+  checkpoint: ""          # path to pretrained weights
+  feature_layer: "neck"   # layer to extract features from
+  num_classes: 10
+
+# ── OOD Detection Methods ───────────────────────────────────
+ood:
+  methods:
+    - entropy
+    - mahalanobis
+    - uncertainty_net   # optional; set enabled: false to skip
+
+  entropy:
+    threshold: 0.8       # entropy > threshold → OOD flag
+    temperature: 1.0     # temperature scaling for logits
+
+  mahalanobis:
+    num_classes: 10
+    feature_dim: 256     # must match detector feature dim
+
+  uncertainty_net:
+    enabled: true
+    hidden_dim: 128
+    dropout: 0.3
+    threshold: 0.4       # predicted confidence < threshold → OOD
+
+# ── Data ────────────────────────────────────────────────────
+data:
+  nuscenes_root: "/data/nuscenes"
+  kitti_root: "/data/kitti"
+  synthetic_ood_root: "data/synthetic_ood"
+  in_distribution_root: "data/in_distribution"
+
+  # subset sizes for quick iteration
+  max_in_dist_samples: 1000
+  max_ood_samples: 500    # per OOD category
+
+# ── Synthetic OOD Generation ────────────────────────────────
+synthetic:
+  total_images: 2000
+  per_category:
+    lighting: 500
+    rare_objects: 300
+    occlusion: 400
+    domain_shift: 400
+    adversarial: 400
+
+  lighting:
+    brightness_range: [0.05, 0.20]  # fraction of normal
+    fog_density_range: [0.3, 0.9]
+
+  occlusion:
+    min_occlusion: 0.5
+    max_occlusion: 0.9
+
+  adversarial:
+    epsilon: 0.03          # L-inf perturbation budget
+    num_steps: 10
+    step_size: 0.005
+
+# ── Uncertainty Network Training ────────────────────────────
+train:
+  epochs: 30
+  batch_size: 32
+  lr: 1.0e-4
+  weight_decay: 1.0e-5
+  num_workers: 0           # keep 0 for WSL2 stability
+  save_dir: "results/checkpoints"
+
+# ── Evaluation ──────────────────────────────────────────────
+eval:
+  metrics:
+    - auroc
+    - aupr
+    - fpr95
+    - ece               # Expected Calibration Error
+  results_dir: "results/metrics"
+  plots_dir: "results/plots"
+  latency_runs: 100     # number of forward passes for timing
+
+# ── Safety / Fallback Protocol ──────────────────────────────
+# Convention: OOD score RISING = less trustworthy (matches README and
+# the actual logic in safety/fallback_protocol.py — score >= threshold
+# escalates the tier). Thresholds must satisfy soft < hard < alert.
+safety:
+  soft_reject_threshold: 0.40  # above → lower priority in tracking
+  hard_reject_threshold: 0.65  # above → skip detection
+  alert_threshold: 0.85        # above → alert supervisor
+  speed_reduction_factor: 0.5  # multiply robot speed when OOD
